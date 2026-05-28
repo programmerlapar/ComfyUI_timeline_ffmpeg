@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & workflows
+    url: https://github.com/YOUR_USER/ComfyUI_timeline_ffmpeg/discussions
+    about: Ask how to wire TTS, SFX, and video mux nodes (enable Discussions on the repo first).
+  - name: Roadmap / kanban
+    url: https://github.com/YOUR_USER/ComfyUI_timeline_ffmpeg/blob/main/ROADMAP.md
+    about: See planned work and move items on the GitHub Project board.
