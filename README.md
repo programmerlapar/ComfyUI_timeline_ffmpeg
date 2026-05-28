@@ -1,13 +1,61 @@
-## ComfyUI Timeline FFmpeg Nodes
+# ComfyUI Timeline FFmpeg
 
-### Nodes
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![ComfyUI](https://img.shields.io/badge/ComfyUI-custom%20node-8A2BE2)](https://github.com/comfyanonymous/ComfyUI)
 
-- **Timeline TTS Mixer - FFmpeg**: Mix up to 5 audio files (legacy).
-- **Timeline Audio Mixer (Dynamic) - FFmpeg**: Mix *any number* of audio files by providing a timeline list or JSON.
-- **Audio To WAV Path - FFmpeg**: Convert an in-graph `AUDIO` into a saved `.wav` file path.
-- **Timeline Audio Mixer (Dynamic → AUDIO) - FFmpeg**: Same as the dynamic mixer, but returns an `AUDIO` output (plus the saved path).
-- **Timeline Audio Mixer (Autogrow) - FFmpeg**: Connect `AUDIO` cables (`audio_1`, `audio_2`, … up to 16). Set matching `start_N` / `end_N` per clip (free, local FFmpeg — uses ComfyUI’s built-in node API, not paid cloud nodes).
-- **Add Timeline Audio To Video - FFmpeg**: Mux a video file + audio file into a final video.
+**Timeline audio mixing and video muxing for ComfyUI** — place multiple clips on a timeline (TTS, SFX, music) with **FFmpeg**, then mux onto video. Works with in-graph `AUDIO` tensors and file paths. No paid cloud APIs; runs locally.
+
+> **Replace placeholders:** After you create the GitHub repo, search this project for `YOUR_USER` and update links (README, issue templates, `config.yml`).
+
+## Features
+
+- Mix **any number** of audio files on a timeline (start time, volume, optional trim).
+- **Autogrow** node: connect `audio_1`, `audio_2`, … and type `start_N` / `end_N` in seconds (ComfyUI V3 node API).
+- **Dynamic** mixer: paste a multiline list or JSON of file paths.
+- Convert ComfyUI `AUDIO` ↔ WAV on disk for FFmpeg.
+- Mux final audio onto a video file.
+
+## Requirements
+
+| Dependency | Notes |
+|------------|--------|
+| [ComfyUI](https://github.com/comfyanonymous/ComfyUI) | Custom node install |
+| **FFmpeg** on `PATH` | `ffmpeg -version` must work in a terminal |
+| Python 3.10+ | Matches typical ComfyUI installs |
+| `torch` + `torchaudio` | Usually bundled with ComfyUI (needed for `AUDIO` I/O) |
+| ComfyUI **V3 / comfy_api** | Required only for **Timeline Audio Mixer (Autogrow)** |
+
+## Installation
+
+### Manual (recommended for development)
+
+```bash
+cd ComfyUI/custom_nodes
+git clone https://github.com/YOUR_USER/ComfyUI_timeline_ffmpeg.git
+```
+
+Restart ComfyUI. Nodes appear under categories such as `audio/ffmpeg` and `video/ffmpeg`.
+
+### ComfyUI Manager
+
+Once listed in the [ComfyUI-Manager](https://github.com/ltdrdata/ComfyUI-Manager) registry, search for **Timeline FFmpeg** and install. Until then, use manual clone (see [ROADMAP](ROADMAP.md)).
+
+### FFmpeg on Windows
+
+1. Install FFmpeg (e.g. [gyan.dev builds](https://www.gyan.dev/ffmpeg/builds/) or `winget install ffmpeg`).
+2. Add the `bin` folder to your system **PATH**.
+3. Restart ComfyUI and verify: `ffmpeg -version`.
+
+## Nodes
+
+| Node | Purpose |
+|------|---------|
+| **Timeline TTS Mixer - FFmpeg** | Mix up to 5 audio files (legacy). |
+| **Timeline Audio Mixer (Dynamic) - FFmpeg** | Mix any number of clips via timeline list or JSON. |
+| **Audio To WAV Path - FFmpeg** | Save in-graph `AUDIO` to a `.wav` path. |
+| **Timeline Audio Mixer (Dynamic → AUDIO) - FFmpeg** | Dynamic mixer; returns `AUDIO` + path. |
+| **Timeline Audio Mixer (Autogrow) - FFmpeg** | Connect `audio_1`…`audio_16`; set `start_N` / `end_N` (seconds). |
+| **Add Timeline Audio To Video - FFmpeg** | Mux video + audio → final video. |
 
 ### Timeline Audio Mixer (Autogrow)
 
@@ -51,19 +99,47 @@ Example:
 ]
 ```
 
-### Notes
+## Paths and output
 
-- All **relative paths** are resolved relative to your ComfyUI root folder.
-- Output is written into ComfyUI `output/` (same as other nodes).
+- **Relative paths** are resolved from your ComfyUI root folder.
+- Output files are written under ComfyUI `output/` (same as other nodes).
+- If a path looks like a **prefix** (e.g. `output/ComfyUI`), the node may pick the newest matching audio file under `output/`.
 
-### Tests
+## Example workflow
 
-This repo includes basic unit tests (no FFmpeg required).
+```text
+[Edge TTS / Save Audio] → AUDIO → Timeline Audio Mixer (Autogrow)
+                                      ↓ AUDIO + wav path
+[Video file] ─────────────→ Add Timeline Audio To Video → final_video.mp4
+```
 
-Run:
+## Tests
+
+Unit tests cover parsing and node registration (**no FFmpeg required**).
 
 ```bash
 python -m unittest discover -s tests -p "test_*.py"
 ```
 
+With pytest:
 
+```bash
+pip install -r requirements-dev.txt
+pytest tests/
+```
+
+## Roadmap & kanban
+
+Planned work lives in [ROADMAP.md](ROADMAP.md). After publishing to GitHub, create a **Project board** and track issues there — see [docs/GITHUB_PROJECT.md](docs/GITHUB_PROJECT.md).
+
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+
+## License
+
+[MIT](LICENSE) — see file for copyright notice. Update the copyright line in `LICENSE` with your name or org if you prefer.

@@ -1,0 +1,57 @@
+name: Bug report
+description: Something broke in a node or FFmpeg step
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. See [CONTRIBUTING.md](https://github.com/YOUR_USER/ComfyUI_timeline_ffmpeg/blob/main/CONTRIBUTING.md) for test commands.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What did you expect vs what you got?
+    validations:
+      required: true
+
+  - type: input
+    id: node
+    attributes:
+      label: Node name
+      placeholder: e.g. Timeline Audio Mixer (Autogrow) - FFmpeg
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: Minimal workflow or settings
+    validations:
+      required: true
+
+  - type: input
+    id: comfyui
+    attributes:
+      label: ComfyUI version / build
+      placeholder: e.g. ComfyUI Desktop 0.x, portable, git commit
+    validations:
+      required: true
+
+  - type: textarea
+    id: ffmpeg
+    attributes:
+      label: FFmpeg version
+      description: Output of `ffmpeg -version` (first few lines)
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console / error log
+      description: Paste the full error from ComfyUI
+    validations:
+      required: true
