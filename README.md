@@ -10,7 +10,7 @@
 ## Features
 
 - Mix **any number** of audio files on a timeline (start time, volume, optional trim).
-- **Autogrow** node: connect `audio_1`, `audio_2`, … and type `start_N` / `end_N` in seconds (ComfyUI V3 node API).
+- **Autogrow** node: connect `audio_1`, `audio_2`, … and wire `start_N` / `end_N` FLOAT inputs (ComfyUI V3 node API).
 - **Dynamic** mixer: paste a multiline list or JSON of file paths.
 - Convert ComfyUI `AUDIO` ↔ WAV on disk for FFmpeg.
 - Mux final audio onto a video file.
@@ -23,7 +23,8 @@
 | **FFmpeg** on `PATH` | `ffmpeg -version` must work in a terminal |
 | Python 3.10+ | Matches typical ComfyUI installs |
 | `torch` + `torchaudio` | Usually bundled with ComfyUI (needed for `AUDIO` I/O) |
-| ComfyUI **V3 / comfy_api** | Required only for **Timeline Audio Mixer (Autogrow)** |
+| ComfyUI **V3 / comfy_api** | Required only for **Timeline Audio Mixer (Autogrow)** and **Timeline Text Overlay (Autogrow)** |
+| ComfyUI **VIDEO** type | Required for text overlay and mux nodes (Load Video → … → Save Video) |
 
 ## Installation
 
@@ -54,17 +55,66 @@ Once listed in the [ComfyUI-Manager](https://github.com/ltdrdata/ComfyUI-Manager
 | **Timeline Audio Mixer (Dynamic) - FFmpeg** | Mix any number of clips via timeline list or JSON. |
 | **Audio To WAV Path - FFmpeg** | Save in-graph `AUDIO` to a `.wav` path. |
 | **Timeline Audio Mixer (Dynamic → AUDIO) - FFmpeg** | Dynamic mixer; returns `AUDIO` + path. |
-| **Timeline Audio Mixer (Autogrow) - FFmpeg** | Connect `audio_1`…`audio_16`; set `start_N` / `end_N` (seconds). |
-| **Add Timeline Audio To Video - FFmpeg** | Mux video + audio → final video. |
+| **Timeline Audio Mixer (Autogrow) - FFmpeg** | Connect `audio_1`…`audio_16`; wire `start_N` / `end_N` (FLOAT). |
+| **Add Timeline Audio To Video - FFmpeg** | Mux mixed audio onto a VIDEO input → VIDEO output. |
+| **Timeline Text Overlay (Dynamic) - FFmpeg** | VIDEO in → burn timed text (multiline/JSON) → VIDEO out. |
+| **Timeline Text Overlay (Autogrow) - FFmpeg** | VIDEO in; connect `text_1`, `text_2`, …; wire `start_N` / `end_N` → VIDEO out. |
+
+### Timeline text overlay
+
+Connect a **VIDEO** input (from Load Video, Create Video, etc.). Both overlay nodes output **VIDEO** for chaining to Save Video or Add Timeline Audio To Video.
+
+The `text_items` input supports **multiline** or **JSON** (same style as the audio timeline).
+
+#### Multiline format
+
+Each line:
+
+`text | start_seconds | end_seconds(optional) | x | y | fontsize | fontcolor`
+
+- **end_seconds** `0` = show from **start** until the video ends.
+- **x / y** optional — FFmpeg expressions or pixels (defaults: centered near bottom).
+- **default_fontcolor** — use the color picker (`#FFFFFF` white by default). Per-line colors in multiline/JSON still supported (`yellow`, `#FFFF00`, etc.).
+- Use **JSON** if your text contains `|` characters.
+
+Example:
+
+```text
+Hello world | 0 | 3
+Second line | 5 | 8 | 50 | 50 | 36 | white
+```
+
+#### JSON format
+
+```json
+[
+  { "text": "Hello", "start": 0.0, "end": 3.0 },
+  { "text": "Subtitle", "start": 5.0, "end": 8.0, "fontcolor": "yellow" }
+]
+```
+
+Video is re-encoded (`libx264` by default); audio is copied when present. Set **font_path** if auto-detect fails (e.g. `C:/Windows/Fonts/arial.ttf`).
+
+### Timeline Text Overlay (Autogrow)
+
+1. Connect **VIDEO** from Load Video, Create Video, or an upstream node.
+2. Connect STRING outputs → `text_1`, `text_2`, … (slots grow as you connect).
+3. Connect FLOAT outputs → `start_1`, `start_2`, … when each caption appears (seconds).
+4. Connect FLOAT outputs → `end_1`, `end_2`, … when each caption disappears. `0` = until the video ends.
+5. Outputs **VIDEO** (chain to Save Video or Add Timeline Audio To Video).
+
+**Pairing:** `text_N` uses `start_N` and `end_N`. Unconnected timing defaults to `0`.
+
+**Tip:** Wire primitive/constant FLOAT nodes when you need fixed times (Autogrow timing inputs are connection-only).
 
 ### Timeline Audio Mixer (Autogrow)
 
 1. Connect Edge-TTS (or any node) `AUDIO` → `audio_1`, `audio_2`, …
-2. Type **start_1**, **start_2**, … in the number fields (not cables) — **seconds as a number** (e.g. `0`, `2.5`, `10`). Integers like `3` are fine.
-3. Optional **end_1**, **end_2**, … = trim source length from the start (seconds). `0` = use the full clip.
+2. Connect FLOAT → **start_1**, **start_2**, … when each clip begins on the timeline (seconds).
+3. Connect FLOAT → **end_1**, **end_2**, … to trim each source clip from the start (seconds). `0` = use the full clip.
 4. Outputs mixed **AUDIO** + saved path (`final_audio.wav` by default).
 
-**start_N / end_N format:** plain **FLOAT** (seconds). Do not use strings like `"2.5s"` or `"0:02"`. Only fill fields for clips you connected (`start_2` applies to `audio_2`).
+**start_N / end_N:** connect **FLOAT** outputs (seconds). Unconnected timing defaults to `0`. Only wire timing for clips you connected (`start_2` applies to `audio_2`).
 
 Works with FLAC/WAV from Save Audio — clips are converted internally before FFmpeg mixing.
 
@@ -108,9 +158,13 @@ Example:
 ## Example workflow
 
 ```text
+[Load Video / Create Video] → VIDEO → Timeline Text Overlay (Autogrow)
+                                           ↓ VIDEO
 [Edge TTS / Save Audio] → AUDIO → Timeline Audio Mixer (Autogrow)
-                                      ↓ AUDIO + wav path
-[Video file] ─────────────→ Add Timeline Audio To Video → final_video.mp4
+                                           ↓ AUDIO + wav path
+                                    Add Timeline Audio To Video → VIDEO
+                                           ↓
+                                    Save Video
 ```
 
 ## Tests
