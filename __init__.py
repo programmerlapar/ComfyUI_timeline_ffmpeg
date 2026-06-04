@@ -1,3 +1,17 @@
+WEB_DIRECTORY = "./web/js"
+
+try:
+    from .nodes.server import register_routes
+
+    register_routes()
+except Exception as _server_err:
+    import logging
+
+    logging.warning(
+        "ComfyUI_timeline_ffmpeg: failed to register font API routes: %s",
+        _server_err,
+    )
+
 try:
     # When loaded as a package (typical ComfyUI behavior)
     from .nodes import (

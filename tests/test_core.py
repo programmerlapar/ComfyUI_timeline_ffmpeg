@@ -95,6 +95,76 @@ class TestCoreHelpers(unittest.TestCase):
         self.assertIn("fontsize=32", vf)
         self.assertIn("fontcolor=yellow", vf)
 
+    def test_build_drawtext_filter_stroke(self):
+        _ensure_package_importable()
+        from ComfyUI_timeline_ffmpeg.nodes.core import build_drawtext_filter
+
+        font_path = "C:/Windows/Fonts/arial.ttf"
+        vf = build_drawtext_filter(
+            [("Hello", 0.0, 3.0, "", "", 0, "")],
+            font_path=font_path,
+            default_stroke_width=3,
+            default_stroke_color="#000000",
+        )
+        self.assertIn("borderw=3", vf)
+        self.assertIn("bordercolor=0x000000FF", vf)
+
+    def test_build_drawtext_filter_underline(self):
+        _ensure_package_importable()
+        from ComfyUI_timeline_ffmpeg.nodes.core import build_drawtext_filter
+
+        font_path = "C:/Windows/Fonts/arial.ttf"
+        vf = build_drawtext_filter(
+            [("Hi", 0.0, 2.0, "", "", 0, "")],
+            font_path=font_path,
+            underline=True,
+        )
+        self.assertIn("drawbox=", vf)
+        self.assertIn("t=fill", vf)
+        drawbox_part = vf.split("drawbox=", 1)[1]
+        self.assertNotIn("h-th-", drawbox_part)
+        self.assertNotIn("text_w", drawbox_part)
+        self.assertIn("h-48-50+48-3", drawbox_part)
+
+    def test_drawbox_underline_y_expr(self):
+        _ensure_package_importable()
+        from ComfyUI_timeline_ffmpeg.nodes.core import _drawbox_underline_y_expr
+
+        self.assertEqual(_drawbox_underline_y_expr("h-th-50", 48, 3), "h-48-50+48-3")
+
+    def test_normalize_font_inputs_legacy_path(self):
+        _ensure_package_importable()
+        from ComfyUI_timeline_ffmpeg.nodes.fonts import normalize_font_inputs
+
+        normalized = normalize_font_inputs(
+            {"font_name": "C:/Windows/Fonts/arial.ttf", "font_path": ""}
+        )
+        self.assertNotIn(".ttf", normalized["font_name"].lower())
+        self.assertEqual(normalized["font_path"], "C:/Windows/Fonts/arial.ttf")
+
+    def test_normalize_font_inputs_combo_family_in_font_path(self):
+        _ensure_package_importable()
+        from ComfyUI_timeline_ffmpeg.nodes.fonts import normalize_font_inputs
+
+        normalized = normalize_font_inputs({"font_path": "Arial", "font_name": ""})
+        self.assertEqual(normalized["font_name"], "Arial")
+        self.assertEqual(normalized["font_path"], "")
+
+    def test_resolve_font_by_name_bold(self):
+        _ensure_package_importable()
+        from ComfyUI_timeline_ffmpeg.nodes.fonts import get_font_catalog, resolve_font_by_name
+
+        catalog = get_font_catalog()
+        if not catalog:
+            self.skipTest("No system fonts found")
+
+        family = next(iter(catalog.keys()))
+        regular = resolve_font_by_name(family, False, False)
+        bold = resolve_font_by_name(family, True, False)
+        self.assertTrue(os.path.isfile(regular))
+        if (True, False) in catalog.get(family, {}):
+            self.assertNotEqual(regular, bold)
+
     def test_normalize_drawtext_color(self):
         _ensure_package_importable()
         from ComfyUI_timeline_ffmpeg.nodes.core import normalize_drawtext_color
@@ -103,6 +173,28 @@ class TestCoreHelpers(unittest.TestCase):
         self.assertEqual(normalize_drawtext_color("#fff"), "0xFFFFFFFF")
         self.assertEqual(normalize_drawtext_color("white"), "0xFFFFFFFF")
         self.assertEqual(normalize_drawtext_color("yellow"), "yellow")
+
+    def test_has_text_input_detects_graph_link(self):
+        _ensure_package_importable()
+        from ComfyUI_timeline_ffmpeg.nodes.core import _has_text_input
+
+        self.assertTrue(_has_text_input({"text_1": ["12", 0]}))
+        self.assertTrue(_has_text_input({"texts": {"text_1": ["99", 1]}}))
+        self.assertFalse(_has_text_input({"output_filename": "out.mp4"}))
+
+    def test_autogrow_texts_dict_from_kwargs(self):
+        _ensure_package_importable()
+        from ComfyUI_timeline_ffmpeg.nodes.autogrow_text import autogrow_texts_dict_from_kwargs
+
+        texts = autogrow_texts_dict_from_kwargs(
+            {
+                "texts": {"text_1": "Hello", "text_2": "World"},
+                "text_3": "Extra",
+            }
+        )
+        self.assertEqual(texts["text_1"], "Hello")
+        self.assertEqual(texts["text_2"], "World")
+        self.assertEqual(texts["text_3"], "Extra")
 
     def test_build_text_items_from_autogrow(self):
         _ensure_package_importable()
@@ -133,14 +225,23 @@ class TestCoreHelpers(unittest.TestCase):
                 "default_fontcolor": 0,
                 "default_fontsize": 0,
                 "output_filename": "output/video.mp4",
+                "bold": True,
+                "italic": True,
+                "underline": True,
             }
         )
         self.assertEqual(opts["video_codec"], "libx264")
         self.assertEqual(opts["crf"], 23)
         self.assertEqual(opts["preset"], "medium")
         self.assertEqual(opts["default_fontcolor"], "0xFFFFFFFF")
+        self.assertEqual(opts["default_stroke_width"], 0)
+        self.assertEqual(opts["default_stroke_color"], "0x000000FF")
         self.assertEqual(opts["default_fontsize"], 48)
         self.assertEqual(opts["output_filename"], "video.mp4")
+        self.assertTrue(opts["bold"])
+        self.assertTrue(opts["italic"])
+        self.assertTrue(opts["underline"])
+        self.assertTrue(str(opts["font_path"]).lower().endswith((".ttf", ".otf", ".ttc")))
 
     def test_resolve_font_path_rejects_video_filename(self):
         _ensure_package_importable()

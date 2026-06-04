@@ -75,6 +75,9 @@ Each line:
 - **end_seconds** `0` = show from **start** until the video ends.
 - **x / y** optional — FFmpeg expressions or pixels (defaults: centered near bottom).
 - **default_fontcolor** — use the color picker (`#FFFFFF` white by default). Per-line colors in multiline/JSON still supported (`yellow`, `#FFFF00`, etc.).
+- **font_name** — dropdown of installed system fonts (with live preview in the node UI).
+- **preview_text** — sample string for the UI preview only (not burned into the video).
+- **bold / italic / underline** — bold and italic pick matching font files; underline is drawn with FFmpeg `drawbox`.
 - Use **JSON** if your text contains `|` characters.
 
 Example:
@@ -93,7 +96,7 @@ Second line | 5 | 8 | 50 | 50 | 36 | white
 ]
 ```
 
-Video is re-encoded (`libx264` by default); audio is copied when present. Set **font_path** if auto-detect fails (e.g. `C:/Windows/Fonts/arial.ttf`).
+Video is re-encoded (`libx264` by default); audio is copied when present. Pick a **font_name** from the system list, or set **font_path** to override with a specific `.ttf`/`.otf` file.
 
 ### Timeline Text Overlay (Autogrow)
 

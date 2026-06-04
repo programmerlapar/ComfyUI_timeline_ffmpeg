@@ -311,6 +311,8 @@ TEXT_OVERLAY_DEFAULT_X = "(w-text_w)/2"
 TEXT_OVERLAY_DEFAULT_Y = "h-th-50"
 TEXT_OVERLAY_DEFAULT_FONTSIZE = 48
 TEXT_OVERLAY_DEFAULT_FONTCOLOR = "#FFFFFF"
+TEXT_OVERLAY_DEFAULT_STROKE_WIDTH = 0
+TEXT_OVERLAY_DEFAULT_STROKE_COLOR = "#000000"
 TEXT_OVERLAY_VIDEO_CODEC = "libx264"
 TEXT_OVERLAY_CRF = 23
 TEXT_OVERLAY_PRESET = "medium"
@@ -350,10 +352,134 @@ def normalize_output_basename(filename: object, fallback: str) -> str:
     return basename or fallback
 
 
+def _parse_bool_option(value: object, default: bool = False) -> bool:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off", ""):
+        return False
+    return default
+
+
+def _estimate_text_width(text: str, font_path: str, fontsize: int) -> int:
+    try:
+        from PIL import ImageFont
+
+        font = ImageFont.truetype(font_path, fontsize)
+        if hasattr(font, "getlength"):
+            return max(1, int(font.getlength(text)))
+        bbox = font.getbbox(text)
+        return max(1, int(bbox[2] - bbox[0]))
+    except Exception:
+        return max(1, int(len(text) * fontsize * 0.55))
+
+
+def _is_graph_link(value: object) -> bool:
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        return False
+    try:
+        int(value[0])
+        int(value[1])
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def _has_video_input(kwargs: dict) -> bool:
+    """True when a VIDEO value or graph link is present."""
+    video = kwargs.get("video")
+    if video is None:
+        return False
+    if _is_graph_link(video):
+        return True
+    return True
+
+
+def _has_text_input(kwargs: dict) -> bool:
+    """True when text slots are connected, typed, or timeline text is provided."""
+    texts = kwargs.get("texts")
+    if isinstance(texts, dict):
+        for value in texts.values():
+            if value in (None, ""):
+                continue
+            if _is_graph_link(value):
+                return True
+            if str(value).strip():
+                return True
+
+    for key, value in kwargs.items():
+        key_str = str(key)
+        if not (key_str.startswith("text_") or key_str == "text"):
+            continue
+        if value in (None, ""):
+            continue
+        if _is_graph_link(value):
+            return True
+        if str(value).strip():
+            return True
+
+    if parse_text_timeline_items(str(kwargs.get("text_items") or "")):
+        return True
+
+    return False
+
+
+def validate_text_overlay_inputs(kwargs: dict, *, require_video: bool = False, require_text: bool = False) -> bool | str:
+    """Return True if valid, or an error message string for ComfyUI validation."""
+    from .fonts import looks_like_font_path, normalize_font_inputs
+
+    # Linked VIDEO/TEXT inputs are often not materialized during validate_inputs.
+    # ComfyUI already verifies required sockets; defer strict checks to execute.
+    if require_video and not _has_video_input(kwargs):
+        return "Connect a VIDEO input."
+
+    if require_text and not _has_text_input(kwargs):
+        return "No text items provided. Connect text_1 or add timeline lines."
+
+    normalized = normalize_font_inputs(kwargs)
+    override = normalized["font_path"]
+    if looks_like_font_path(override) and not os.path.isfile(override.replace("\\", "/")):
+        if not os.path.isfile(override):
+            return f"Font file not found: {override}"
+
+    return True
+
+
 def parse_text_overlay_options(kwargs: dict) -> dict[str, object]:
-    font_path = kwargs.get("font_path")
-    if not _is_usable_string(font_path) or str(font_path).lower().endswith(".mp4"):
-        font_path = get_ui_font_default()
+    from .fonts import looks_like_font_path, normalize_font_inputs, resolve_font_by_name
+
+    normalized = normalize_font_inputs(kwargs)
+    font_name = normalized["font_name"]
+    font_path_override = normalized["font_path"]
+
+    bold = _parse_bool_option(kwargs.get("bold"), False)
+    italic = _parse_bool_option(kwargs.get("italic"), False)
+
+    if looks_like_font_path(font_path_override) and os.path.isfile(font_path_override):
+        font_path = resolve_font_by_name(
+            font_name,
+            bold=bold,
+            italic=italic,
+            font_path_override=font_path_override,
+        )
+    else:
+        font_path = resolve_font_by_name(
+            font_name,
+            bold=bold,
+            italic=italic,
+            font_path_override="",
+        )
+
+    if not os.path.isfile(str(font_path)):
+        raise FileNotFoundError(
+            f"Font file not found for family '{font_name}'.\n\n"
+            f"Resolved path: {font_path}\n\n"
+            "Pick another font_name or set font_path to a valid .ttf/.otf file."
+        )
 
     default_x = kwargs.get("default_x")
     if not _is_usable_string(default_x):
@@ -374,6 +500,18 @@ def parse_text_overlay_options(kwargs: dict) -> dict[str, object]:
     if not _is_usable_string(default_fontcolor) and not str(default_fontcolor or "").strip().startswith("#"):
         default_fontcolor = TEXT_OVERLAY_DEFAULT_FONTCOLOR
     default_fontcolor = normalize_drawtext_color(str(default_fontcolor).strip())
+
+    try:
+        default_stroke_width = int(kwargs.get("default_stroke_width", TEXT_OVERLAY_DEFAULT_STROKE_WIDTH))
+    except (TypeError, ValueError):
+        default_stroke_width = TEXT_OVERLAY_DEFAULT_STROKE_WIDTH
+    if default_stroke_width < 0:
+        default_stroke_width = TEXT_OVERLAY_DEFAULT_STROKE_WIDTH
+
+    default_stroke_color = kwargs.get("default_stroke_color")
+    if not _is_usable_string(default_stroke_color) and not str(default_stroke_color or "").strip().startswith("#"):
+        default_stroke_color = TEXT_OVERLAY_DEFAULT_STROKE_COLOR
+    default_stroke_color = normalize_drawtext_color(str(default_stroke_color).strip())
 
     video_codec = kwargs.get("video_codec")
     if not _is_usable_string(video_codec):
@@ -396,11 +534,17 @@ def parse_text_overlay_options(kwargs: dict) -> dict[str, object]:
     )
 
     return {
+        "font_name": str(font_name).strip(),
         "font_path": str(font_path).strip(),
         "default_x": str(default_x).strip(),
         "default_y": str(default_y).strip(),
         "default_fontsize": default_fontsize,
         "default_fontcolor": default_fontcolor,
+        "default_stroke_width": default_stroke_width,
+        "default_stroke_color": default_stroke_color,
+        "bold": _parse_bool_option(kwargs.get("bold"), False),
+        "italic": _parse_bool_option(kwargs.get("italic"), False),
+        "underline": _parse_bool_option(kwargs.get("underline"), False),
         "video_codec": str(video_codec).strip(),
         "crf": crf,
         "preset": str(preset).strip(),
@@ -486,6 +630,27 @@ def escape_drawtext_value(value: str) -> str:
     return escaped
 
 
+def _drawbox_x_expr(x_expr: str, text_width: int) -> str:
+    """drawbox cannot use drawtext's text_w; use a fixed width estimate when centered."""
+    normalized = (x_expr or "").strip().replace(" ", "")
+    if normalized in ("(w-text_w)/2", "(w-text_w)/2.0"):
+        return f"(w-{text_width})/2"
+    if "text_w" in x_expr:
+        return x_expr.replace("text_w", str(text_width))
+    return x_expr
+
+
+def _drawbox_underline_y_expr(y_expr: str, fontsize: int, thickness: int) -> str:
+    """
+    Position underline drawbox below drawtext.
+
+    drawtext y is the top of the text box; drawbox has no ``th`` variable, so replace
+    ``th`` with fontsize and offset by one line height.
+    """
+    top = (y_expr or "").replace("th", str(fontsize))
+    return f"{top}+{fontsize}-{thickness}"
+
+
 def build_drawtext_filter(
     items: list[TextTimelineItem],
     font_path: str,
@@ -493,6 +658,9 @@ def build_drawtext_filter(
     default_y: str = "h-th-50",
     default_fontsize: int = 48,
     default_fontcolor: str = "white",
+    default_stroke_width: int = 0,
+    default_stroke_color: str = "black",
+    underline: bool = False,
 ) -> str:
     if not items:
         raise ValueError("No text items to render.")
@@ -507,6 +675,11 @@ def build_drawtext_filter(
 
     font_arg = format_drawtext_fontfile(font_path)
     default_color = normalize_drawtext_color(default_fontcolor)
+    stroke_width = max(0, int(default_stroke_width))
+    stroke_color = normalize_drawtext_color(default_stroke_color)
+    stroke_args = ""
+    if stroke_width > 0:
+        stroke_args = f":borderw={stroke_width}:bordercolor={stroke_color}"
     filters: list[str] = []
 
     for text, start, end, x, y, fontsize, fontcolor in items:
@@ -531,9 +704,26 @@ def build_drawtext_filter(
             f"x={x_expr}:"
             f"y={y_expr}:"
             f"fontsize={size}:"
-            f"fontcolor={color}:"
+            f"fontcolor={color}"
+            f"{stroke_args}:"
             f"{enable}"
         )
+
+        if underline:
+            text_width = _estimate_text_width(text, font_path, size)
+            thickness = max(2, size // 14)
+            x_line = _drawbox_x_expr(x_expr, text_width)
+            y_line = _drawbox_underline_y_expr(y_expr, size, thickness)
+            filters.append(
+                "drawbox="
+                f"x={x_line}:"
+                f"y={y_line}:"
+                f"w={text_width}:"
+                f"h={thickness}:"
+                f"color={color}:"
+                f"t=fill:"
+                f"{enable}"
+            )
 
     return ",".join(filters)
 
@@ -547,6 +737,9 @@ def apply_text_timeline_ffmpeg(
     default_y: str = "h-th-50",
     default_fontsize: int = 48,
     default_fontcolor: str = "white",
+    default_stroke_width: int = 0,
+    default_stroke_color: str = "black",
+    underline: bool = False,
     video_codec: str = "libx264",
     crf: int = 23,
     preset: str = "medium",
@@ -568,6 +761,9 @@ def apply_text_timeline_ffmpeg(
         default_y=default_y,
         default_fontsize=default_fontsize,
         default_fontcolor=default_fontcolor,
+        default_stroke_width=default_stroke_width,
+        default_stroke_color=default_stroke_color,
+        underline=underline,
     )
 
     output_path = get_default_output_path(output_filename)
