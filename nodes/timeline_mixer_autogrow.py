@@ -4,6 +4,7 @@ from typing import Any
 
 from comfy_api.latest import IO
 
+from .autogrow_timing import autogrow_timing_dict, build_ends_autogrow_input, build_starts_autogrow_input
 from .core import (
     MAX_AUTO_GROW_CLIPS,
     audio_to_wav_file,
@@ -16,38 +17,6 @@ from .core import (
 
 def _clip_slot_names() -> list[str]:
     return [f"audio_{i}" for i in range(1, MAX_AUTO_GROW_CLIPS + 1)]
-
-
-def _timing_inputs_from_kwargs(kwargs: dict[str, Any], prefix: str) -> dict[str, float]:
-    return {f"{prefix}_{i}": float(kwargs.get(f"{prefix}_{i}", 0.0) or 0.0) for i in range(1, MAX_AUTO_GROW_CLIPS + 1)}
-
-
-def _build_timing_float_inputs() -> list[IO.Float.Input]:
-    """Typable number fields (Autogrow forces socket-only, so timing uses normal floats)."""
-    inputs: list[IO.Float.Input] = []
-    for i in range(1, MAX_AUTO_GROW_CLIPS + 1):
-        inputs.append(
-            IO.Float.Input(
-                f"start_{i}",
-                default=0.0,
-                min=0.0,
-                step=0.1,
-                optional=True,
-                tooltip=f"When audio_{i} begins on the final timeline (seconds). Example: 0, 2.5, 10",
-            )
-        )
-    for i in range(1, MAX_AUTO_GROW_CLIPS + 1):
-        inputs.append(
-            IO.Float.Input(
-                f"end_{i}",
-                default=0.0,
-                min=0.0,
-                step=0.1,
-                optional=True,
-                tooltip=f"Trim audio_{i} to this many seconds from the start. 0 = use the full clip.",
-            )
-        )
-    return inputs
 
 
 def _collect_clips_from_autogrow(
@@ -106,7 +75,7 @@ class TimelineAudioMixerAutogrow(IO.ComfyNode):
             category="audio/ffmpeg",
             description=(
                 "Mix multiple AUDIO inputs on a timeline. Connect audio_1, audio_2, … "
-                "Type start_N / end_N as numbers (seconds). end_N trims the source (0 = full clip)."
+                "Connect start_N / end_N (FLOAT). end_N trims the source (0 = full clip)."
             ),
             inputs=[
                 IO.Autogrow.Input(
@@ -118,7 +87,12 @@ class TimelineAudioMixerAutogrow(IO.ComfyNode):
                     ),
                     tooltip="Connect audio clips. New slots appear as you connect more.",
                 ),
-                *_build_timing_float_inputs(),
+                build_starts_autogrow_input(
+                    tooltip="Connect when each clip begins on the timeline (seconds). start_N pairs with audio_N.",
+                ),
+                build_ends_autogrow_input(
+                    tooltip="Connect to trim each source clip (seconds from start). 0 = full clip. end_N pairs with audio_N.",
+                ),
                 IO.String.Input("output_filename", default="final_audio.wav"),
                 IO.Audio.Input("background_audio", optional=True),
                 IO.Boolean.Input("normalize", default=False),
@@ -138,18 +112,22 @@ class TimelineAudioMixerAutogrow(IO.ComfyNode):
         )
 
     @classmethod
-    def execute(
-        cls,
-        clips: dict[str, Any],
-        output_filename: str,
-        background_audio: dict | None = None,
-        normalize: bool = False,
-        sample_rate: int = 48000,
-        channels: int = 2,
-        **kwargs: Any,
-    ) -> IO.NodeOutput:
-        starts = _timing_inputs_from_kwargs(kwargs, "start")
-        ends = _timing_inputs_from_kwargs(kwargs, "end")
+    def execute(cls, **kwargs: Any) -> IO.NodeOutput:
+        clips = kwargs.get("clips")
+        if not isinstance(clips, dict):
+            clips = {
+                key: value
+                for key, value in kwargs.items()
+                if key.startswith("audio_") and value is not None
+            }
+
+        output_filename = kwargs.get("output_filename", "final_audio.wav")
+        starts = autogrow_timing_dict(kwargs, "starts", "start")
+        ends = autogrow_timing_dict(kwargs, "ends", "end")
+        background_audio = kwargs.get("background_audio")
+        normalize = bool(kwargs.get("normalize", False))
+        sample_rate = int(kwargs.get("sample_rate", 48000) or 48000)
+        channels = int(kwargs.get("channels", 2) or 2)
 
         temp_paths: list[str] = []
         background_path = ""

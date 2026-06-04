@@ -22,6 +22,8 @@ class TestNodeRegistration(unittest.TestCase):
             "AudioToWavPath",
             "TimelineAudioMixerDynamicAudio",
             "VideoAddTimelineAudio",
+            "TimelineTextOverlayDynamic",
+            "VideoAddTimelineText",
         }
         self.assertTrue(hasattr(pkg, "NODE_CLASS_MAPPINGS"))
         keys = set(pkg.NODE_CLASS_MAPPINGS.keys())
@@ -31,9 +33,12 @@ class TestNodeRegistration(unittest.TestCase):
         try:
             import av  # noqa: F401
             from ComfyUI_timeline_ffmpeg.nodes.timeline_mixer_autogrow import TimelineAudioMixerAutogrow
+            from ComfyUI_timeline_ffmpeg.nodes.text_overlay_autogrow import TimelineTextOverlayAutogrow
 
             self.assertIn("TimelineAudioMixerAutogrow", keys)
             self.assertIs(pkg.NODE_CLASS_MAPPINGS["TimelineAudioMixerAutogrow"], TimelineAudioMixerAutogrow)
+            self.assertIn("TimelineTextOverlayAutogrow", keys)
+            self.assertIs(pkg.NODE_CLASS_MAPPINGS["TimelineTextOverlayAutogrow"], TimelineTextOverlayAutogrow)
         except ImportError:
             pass
 

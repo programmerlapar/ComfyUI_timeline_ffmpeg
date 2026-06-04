@@ -1,6 +1,5 @@
-import os
-
-from .core import always_changed, get_default_output_path, resolve_path, run_command
+from .core import MUX_AUDIO_PATH_DEFAULT, MUX_OUTPUT_FILENAME, always_changed
+from .video_io import mux_timeline_audio_to_video
 
 
 class VideoAddTimelineAudio:
@@ -8,48 +7,25 @@ class VideoAddTimelineAudio:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "video_path": ("STRING", {"default": "output/video.mp4"}),
-                "audio_path": ("STRING", {"default": "output/final_audio.wav"}),
-                "output_filename": ("STRING", {"default": "final_video.mp4"}),
-            }
+                "video": ("VIDEO", {"tooltip": "Input video from Load Video, Create Video, or another VIDEO node."}),
+                "audio_path": ("STRING", {"default": MUX_AUDIO_PATH_DEFAULT}),
+            },
+            "optional": {
+                "output_filename": ("STRING", {"default": MUX_OUTPUT_FILENAME}),
+            },
         }
 
-    RETURN_TYPES = ("STRING",)
-    RETURN_NAMES = ("final_video_path",)
+    RETURN_TYPES = ("VIDEO",)
+    RETURN_NAMES = ("video",)
     FUNCTION = "mux"
     CATEGORY = "video/ffmpeg"
 
     IS_CHANGED = always_changed
 
-    def mux(self, video_path, audio_path, output_filename):
-        resolved_video_path = resolve_path(video_path)
-        resolved_audio_path = resolve_path(audio_path)
-
-        if not os.path.exists(resolved_video_path):
-            raise FileNotFoundError(f"Video file not found: {resolved_video_path}")
-
-        if not os.path.exists(resolved_audio_path):
-            raise FileNotFoundError(f"Audio file not found: {resolved_audio_path}")
-
-        output_path = get_default_output_path(output_filename)
-
-        command = [
-            "ffmpeg",
-            "-y",
-            "-i",
-            resolved_video_path,
-            "-i",
-            resolved_audio_path,
-            "-c:v",
-            "copy",
-            "-map",
-            "0:v:0",
-            "-map",
-            "1:a:0",
-            "-shortest",
-            output_path,
-        ]
-
-        run_command(command)
-        return (output_path,)
-
+    def mux(self, video, audio_path, output_filename=MUX_OUTPUT_FILENAME):
+        output_video = mux_timeline_audio_to_video(
+            video,
+            audio_path,
+            output_filename=output_filename,
+        )
+        return (output_video,)
